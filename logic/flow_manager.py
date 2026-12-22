@@ -105,8 +105,25 @@ class FlowManager:
                 "awaiting_follow_up": None,
                 "follow_up_context": None,
                 "last_intent_id": None,
+                "language_suggestion_declined": False,
             }
         return self._sessions[session_id]
+
+    def decline_language_suggestion(self, session_id: str) -> None:
+        session = self._get_session(session_id)
+        session["language_suggestion_declined"] = True
+
+    def accept_language_suggestion(self, session_id: str, language: str) -> None:
+        if language not in ("shona", "en"):
+            raise ValueError("language must be 'shona' or 'en'")
+        session = self._get_session(session_id)
+        self._lang_manager.set_language(session_id, language)
+        session["language"] = language
+        session["language_suggestion_declined"] = False
+
+    def language_suggestion_is_declined(self, session_id: str) -> bool:
+        session = self._get_session(session_id)
+        return bool(session.get("language_suggestion_declined", False))
 
     def _check_escalation(self, user_input: str) -> bool:
         lowered_input = user_input.lower()
@@ -158,6 +175,7 @@ class FlowManager:
         if language:
             self._lang_manager.set_language(session_id, language)
             session["language"] = language
+            session["language_suggestion_declined"] = False
             session["last_intent_id"] = None
             return self._build_output(
                 {"short": LANGUAGE_SWITCH_ACK.get(language, LANGUAGE_SWITCH_ACK["en"])},

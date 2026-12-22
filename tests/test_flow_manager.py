@@ -264,6 +264,31 @@ class TestFlowManager(unittest.TestCase):
             ["Mvura yekutanga", "Mvura yechipiri"],
         )
 
+    def test_decline_is_remembered_for_session(self):
+        self.manager.decline_language_suggestion("session-decline")
+
+        self.assertTrue(
+            self.manager._sessions["session-decline"]["language_suggestion_declined"]
+        )
+
+    def test_explicit_language_selection_clears_decline(self):
+        self.manager.decline_language_suggestion("session-explicit")
+        self.mock_language_manager.detect_language_switch.return_value = "en"
+
+        response = self.manager.process_message("session-explicit", "speak English")
+
+        self.assertEqual(response["language"], "en")
+        self.assertFalse(
+            self.manager._sessions["session-explicit"]["language_suggestion_declined"]
+        )
+
+    def test_short_input_still_gets_normal_answer(self):
+        response = self.manager.process_message("session-short", "zvishoma")
+
+        self.assertIsInstance(response["short"], str)
+        self.assertTrue(response["short"])
+        self.assertNotIn("language_suggestion", response)
+
 
 if __name__ == "__main__":
     unittest.main()
