@@ -125,6 +125,10 @@ class FlowManager:
         session = self._get_session(session_id)
         return bool(session.get("language_suggestion_declined", False))
 
+    def is_awaiting_follow_up(self, session_id: str) -> bool:
+        session = self._get_session(session_id)
+        return session.get("awaiting_follow_up") is not None
+
     def _check_escalation(self, user_input: str) -> bool:
         lowered_input = user_input.lower()
         return any(keyword in lowered_input for keyword in ESCALATION_KEYWORDS)

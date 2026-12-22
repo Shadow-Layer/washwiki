@@ -93,6 +93,23 @@ class LanguageIdentifierTests(unittest.TestCase):
             {"status": "uncertain"},
         )
 
+    def test_nan_threshold_falls_back_to_safe_uncertain(self):
+        class LowConfidenceModel:
+            classes_ = ["sn", "en"]
+
+            def predict_proba(self, _text):
+                return [[0.51, 0.49]]
+
+        identifier = LanguageIdentifier(
+            model_path="unused.joblib",
+            threshold=float("nan"),
+            model_loader=lambda _path: LowConfidenceModel(),
+        )
+        self.assertEqual(
+            identifier.predict("Please explain clean drinking water today"),
+            {"status": "uncertain"},
+        )
+
     @patch.dict(
         os.environ,
         {

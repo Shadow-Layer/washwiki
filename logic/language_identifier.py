@@ -1,4 +1,5 @@
 import os
+import math
 import unicodedata
 from typing import Callable
 
@@ -36,7 +37,7 @@ class LanguageIdentifier:
         model_loader: Callable[[str], object] | None = None,
     ) -> None:
         self.model_path = model_path
-        self.threshold = threshold
+        self.threshold = threshold if math.isfinite(threshold) else 0.80
         self._model_loader = model_loader
         self._model = None
         self._load_attempted = False

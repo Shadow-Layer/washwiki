@@ -63,6 +63,7 @@ def message():
 
     ensure_session_started(session_id)
 
+    awaiting_follow_up = flow_manager.is_awaiting_follow_up(session_id)
     fm_response = flow_manager.process_message(session_id, user_message)
     intent_id = fm_response.get("intent_id")
     is_fallback = fm_response.get("is_fallback", False)
@@ -104,6 +105,7 @@ def message():
             not is_escalation
             and not is_greeting(user_message)
             and not fm_response.get("is_disambiguation", False)
+            and not awaiting_follow_up
             and LanguageManager().detect_language_switch(user_message) is None
             and not flow_manager.language_suggestion_is_declined(session_id)
         ):
@@ -151,9 +153,9 @@ def language_selection():
 
     if action == "accept":
         flow_manager.accept_language_suggestion(session_id, language)
+        log_event("language_selected", session_id, language=language)
     else:
         flow_manager.decline_language_suggestion(session_id)
-    log_event("language_selected", session_id, language=language)
 
     return jsonify(
         {

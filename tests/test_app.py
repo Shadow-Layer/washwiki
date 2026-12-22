@@ -212,6 +212,52 @@ class AppTests(unittest.TestCase):
         self.assertIsNone(payload["language_suggestion"])
         mock_identifier.predict.assert_not_called()
 
+    @patch.object(api_app, "language_identifier", create=True)
+    @patch.dict(os.environ, {"WASHWIKI_LANG_ID_ENABLED": "true"}, clear=False)
+    def test_follow_up_never_receives_suggestion(
+        self,
+        mock_identifier,
+    ):
+        mock_identifier.predict.return_value = {"status": "en", "language": "en"}
+
+        first = self.client.post(
+            "/message",
+            json={
+                "session_id": "follow-up-session",
+                "user_message": "Can I drink river water?",
+            },
+        )
+        self.assertIn("follow_up", first.get_json())
+
+        second = self.client.post(
+            "/message",
+            json={
+                "session_id": "follow-up-session",
+                "user_message": "The water is very cloudy and full of mud right now",
+            },
+        )
+
+        self.assertIsNone(second.get_json()["language_suggestion"])
+        mock_identifier.predict.assert_called_once_with("Can I drink river water?")
+
+    @patch.object(api_app, "log_event")
+    def test_decline_does_not_log_predicted_language(
+        self,
+        mock_log_event,
+    ):
+        response = self.client.post(
+            "/language-selection",
+            json={
+                "session_id": "decline-privacy-session",
+                "language": "en",
+                "action": "decline",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        for call in mock_log_event.call_args_list:
+            self.assertNotEqual(call.args[0], "language_selected")
+
 
 if __name__ == "__main__":
     unittest.main()
