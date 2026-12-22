@@ -27,6 +27,7 @@ The web chat interface is available at `http://localhost:5000`.
 | `GET` | `/` | Serves the web chat interface |
 | `GET` | `/health` | Returns `{"status": "ok"}` |
 | `POST` | `/message` | Accepts `{session_id, user_message, language?}`, returns full response payload |
+| `POST` | `/language-selection` | Accepts `{session_id, language, action}` to explicitly accept or decline a web suggestion |
 
 ## WhatsApp Integration
 
@@ -64,6 +65,7 @@ The WhatsApp webhook URL must be HTTPS and registered in the Meta Developer Cons
 | `is_fallback` | boolean | Indicates fallback handling |
 | `is_escalation` | boolean | Indicates escalation handling |
 | `topic_menu` | array | Suggested fallback topic options |
+| `language_suggestion` | object or null | Optional enabled-feature field: predicted supported language and explanatory text |
 
 ## Deploying to Vercel
 
@@ -79,6 +81,9 @@ variables in the Vercel project settings:
 - `AI_ENABLED`
 - `AI_MODEL`
 - `AI_TIMEOUT_SECONDS`
+- `WASHWIKI_LANG_ID_ENABLED`
+- `WASHWIKI_LANG_ID_MODEL`
+- `WASHWIKI_LANG_ID_THRESHOLD`
 
 Conversation state is process-local and analytics use temporary storage on
 Vercel. Neither is durable or shared between function instances; configure a
