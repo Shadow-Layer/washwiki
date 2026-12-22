@@ -129,6 +129,37 @@
       align-self: flex-start;
     }
 
+    .language-suggestion {
+      background: #fffde7;
+      border: 1px solid #fff59d;
+      align-self: flex-start;
+      max-width: 92%;
+    }
+
+    .language-suggestion-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .language-suggestion-actions button {
+      background: white;
+      border: 1px solid #2e7d32;
+      border-radius: 16px;
+      color: #2e7d32;
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+
+    .experimental-note {
+      background: #fffde7;
+      color: #5d4c00;
+      border-bottom: 1px solid #fff59d;
+      font-size: 11px;
+      padding: 6px 12px;
+      display: none;
+    }
+
     .steps {
       background: #e3f2fd;
       border: 1px solid #90caf9;
@@ -221,6 +252,10 @@
   <div class="header">
     <div>Wash Wiki Chat</div>
     <button class="lang-toggle" id="lang-toggle" type="button">EN / SN</button>
+  </div>
+  <div class="experimental-note" id="experimental-note">
+    Experimental language suggestions may be wrong, especially for mixed-language,
+    short, or unsupported text. Manual Shona/English selection remains available.
   </div>
   <div class="topic-bar">
     <button class="topic-btn" type="button">water safety</button>
@@ -350,8 +385,78 @@
       chatArea.appendChild(quickReplyGroup);
     }
 
+    function appendLanguageSuggestion(suggestion) {
+      if (!suggestion) {
+        return;
+      }
+
+      const chatArea = document.getElementById("chat-area");
+      const container = document.createElement("div");
+      container.className = "msg language-suggestion";
+      container.textContent = suggestion.message;
+
+      const actions = document.createElement("div");
+      actions.className = "language-suggestion-actions";
+
+      const acceptButton = document.createElement("button");
+      acceptButton.type = "button";
+      acceptButton.textContent = suggestion.language === "en" ? "Switch to English" : "Switch to Shona";
+      acceptButton.addEventListener("click", () => {
+        applyLanguageSelection(suggestion.language, "accept", container);
+      });
+
+      const declineButton = document.createElement("button");
+      declineButton.type = "button";
+      declineButton.textContent = "Keep current language";
+      declineButton.addEventListener("click", () => {
+        applyLanguageSelection(suggestion.language, "decline", container);
+      });
+
+      actions.appendChild(acceptButton);
+      actions.appendChild(declineButton);
+      container.appendChild(actions);
+      chatArea.appendChild(container);
+    }
+
+    function applyLanguageSelection(language, action, container) {
+      const sessionId = sessionStorage.getItem("session_id");
+      fetch("/language-selection", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          session_id: sessionId,
+          language: language,
+          action: action
+        })
+      })
+        .then((response) => response.json())
+        .then((data) => {
+          container.querySelectorAll("button").forEach((button) => {
+            button.disabled = true;
+          });
+          if (action === "accept") {
+            currentLanguage = data.language;
+            appendMessage(
+              data.language === "en"
+                ? "Switched to English."
+                : "Tichataura muShona.",
+              "bot"
+            );
+          } else {
+            appendMessage("Keeping the current language.", "bot");
+          }
+        })
+        .catch(() => {
+          appendMessage("Unable to update the language. You can use the manual toggle.", "bot");
+        });
+    }
+
     function renderResponse(data) {
       const chatArea = document.getElementById("chat-area");
+
+      if (Object.prototype.hasOwnProperty.call(data, "language_suggestion")) {
+        document.getElementById("experimental-note").style.display = "block";
+      }
 
       appendMessage(data.response_text, "bot");
 
@@ -395,6 +500,8 @@
       if (data.is_fallback && Array.isArray(data.topic_menu) && data.topic_menu.length > 0) {
         appendQuickReplies(data.topic_menu);
       }
+
+      appendLanguageSuggestion(data.language_suggestion);
 
       currentLanguage = data.language;
       scrollToBottom();

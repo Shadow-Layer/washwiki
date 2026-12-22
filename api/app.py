@@ -11,6 +11,9 @@ if REPO_ROOT not in sys.path:
 
 from logic.analytics import get_summary, log_event
 from api.runtime import ensure_session_started, flow_manager
+from logic.greeting_handler import is_greeting
+from logic.language_identifier import LanguageIdentifier
+from logic.language_manager import LanguageManager
 
 
 app = Flask(
@@ -24,6 +27,24 @@ app = Flask(
 from api.whatsapp import whatsapp_bp
 
 app.register_blueprint(whatsapp_bp)
+
+language_identifier = None
+
+
+def language_identification_enabled() -> bool:
+    return os.environ.get("WASHWIKI_LANG_ID_ENABLED", "false").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+
+
+def get_language_identifier() -> LanguageIdentifier:
+    global language_identifier
+    if language_identifier is None:
+        language_identifier = LanguageIdentifier.from_environment()
+    return language_identifier
 
 
 @app.post("/message")
@@ -75,7 +96,74 @@ def message():
         "is_disambiguation": fm_response.get("is_disambiguation", False),
         "topic_menu": fm_response.get("topic_menu"),
     }
+
+    if language_identification_enabled():
+        response_dict["language_suggestion"] = None
+
+        if (
+            not is_escalation
+            and not is_greeting(user_message)
+            and not fm_response.get("is_disambiguation", False)
+            and LanguageManager().detect_language_switch(user_message) is None
+            and not flow_manager.language_suggestion_is_declined(session_id)
+        ):
+            try:
+                prediction = get_language_identifier().predict(user_message)
+                predicted_language = prediction.get("language")
+                current_language = fm_response.get("language")
+                if (
+                    prediction.get("status") in ("shona", "en")
+                    and predicted_language in ("shona", "en")
+                    and predicted_language != current_language
+                ):
+                    if predicted_language == "en":
+                        suggestion_message = (
+                            "This message may be in English. Switch the chat to English?"
+                        )
+                    else:
+                        suggestion_message = (
+                            "Mumharidzo iyi panogona kunge paine chiShona. "
+                            "Chinja hurukuro kuti ive muShona?"
+                        )
+                    response_dict["language_suggestion"] = {
+                        "language": predicted_language,
+                        "message": suggestion_message,
+                    }
+            except Exception:
+                response_dict["language_suggestion"] = None
+
     return jsonify(response_dict)
+
+
+@app.post("/language-selection")
+def language_selection():
+    payload = request.get_json(silent=True) or {}
+    session_id = payload.get("session_id")
+    language = payload.get("language")
+    action = payload.get("action")
+
+    if not session_id:
+        return jsonify({"error": "session_id is required"}), 400
+    if language not in ("shona", "en"):
+        return jsonify({"error": "language must be 'shona' or 'en'"}), 400
+    if action not in ("accept", "decline"):
+        return jsonify({"error": "action must be 'accept' or 'decline'"}), 400
+
+    if action == "accept":
+        flow_manager.accept_language_suggestion(session_id, language)
+    else:
+        flow_manager.decline_language_suggestion(session_id)
+    log_event("language_selected", session_id, language=language)
+
+    return jsonify(
+        {
+            "status": "ok",
+            "language": (
+                language if action == "accept"
+                else flow_manager._lang_manager.get_language(session_id)
+            ),
+        }
+    )
 
 
 @app.get("/")
